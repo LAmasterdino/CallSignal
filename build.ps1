@@ -17,7 +17,7 @@ function Invoke-CallSignalCompiler([string[]]$CompilerArguments) {
     if ($LASTEXITCODE -ne 0) { throw "C#-Compiler fehlgeschlagen ($LASTEXITCODE)." }
 }
 $common = @('/nologo','/target:winexe','/optimize+',"/win32icon:$icon",'/reference:System.Windows.Forms.dll','/reference:System.Drawing.dll')
-Invoke-CallSignalCompiler ($common + @("/out:$app",(Join-Path $root 'CallSignal.cs'),(Join-Path $root 'WebPages.cs'),$version))
+Invoke-CallSignalCompiler ($common + @("/out:$app",(Join-Path $root 'CallSignal.cs'),(Join-Path $root 'WebPages.cs'),(Join-Path $root 'SignalPreferences.cs'),$version))
 Invoke-CallSignalCompiler ($common + @('/define:UNINSTALLER',"/out:$remove",(Join-Path $root 'Installer.cs'),$version))
 Invoke-CallSignalCompiler ($common + @("/resource:$app,CallSignalPayload","/resource:$remove,UninstallPayload","/out:$offline",(Join-Path $root 'Installer.cs'),$version))
 Invoke-CallSignalCompiler ($common + @('/reference:System.Web.Extensions.dll',"/out:$setup",(Join-Path $root 'OnlineSetup.cs'),$version))

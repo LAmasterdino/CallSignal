@@ -45,16 +45,29 @@ namespace CallSignalOnlineSetup {
  }
  class SetupForm : Form {
   readonly Label status=new Label(); readonly ProgressBar progress=new ProgressBar(); readonly Button close=new Button();
+  readonly Button install=new Button(),uninstall=new Button();
   volatile bool cancelled, running, handedOff;
   volatile HttpWebRequest current;
   public SetupForm() {
    Text="CallSignal Online-Setup"; ClientSize=new Size(480,195); StartPosition=FormStartPosition.CenterScreen;
    FormBorderStyle=FormBorderStyle.FixedDialog; MaximizeBox=false; MinimizeBox=false; BackColor=Color.White; Font=new Font("Segoe UI",10);
-   Controls.Add(new Label{Text="CallSignal installieren",Font=new Font("Segoe UI",19,FontStyle.Bold),Location=new Point(22,16),AutoSize=true});
-   status.SetBounds(24,62,430,45); status.Text="Neuestes GitHub-Release wird ermittelt …"; Controls.Add(status);
-   progress.SetBounds(24,110,430,18); progress.Style=ProgressBarStyle.Marquee; Controls.Add(progress);
-   close.Text="Abbrechen"; close.SetBounds(346,145,108,32); Controls.Add(close); close.Click+=delegate { Close(); };
-   Shown+=delegate { running=true; var thread=new Thread(DownloadAndStart); thread.IsBackground=true; thread.Start(); };
+   Controls.Add(new Label{Text="CallSignal Setup",Font=new Font("Segoe UI",19,FontStyle.Bold),Location=new Point(22,16),AutoSize=true});
+   status.SetBounds(24,62,430,45); status.Text="Installation oder Deinstallation auswählen."; Controls.Add(status);
+   progress.SetBounds(24,110,430,18); progress.Style=ProgressBarStyle.Marquee; progress.Visible=false; Controls.Add(progress);
+   install.Text="Installieren"; install.SetBounds(24,125,125,36); Controls.Add(install);
+   uninstall.Text="Deinstallieren"; uninstall.SetBounds(157,125,135,36); Controls.Add(uninstall);
+   install.Click+=delegate {
+    running=true; install.Enabled=false; uninstall.Enabled=false; progress.Visible=true; close.Text="Abbrechen";
+    status.Text="Neuestes GitHub-Release wird ermittelt …";
+    var thread=new Thread(DownloadAndStart); thread.IsBackground=true; thread.Start();
+   };
+   uninstall.Click+=delegate {
+    string file=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","CallSignal","Deinstallieren.exe");
+    if(!File.Exists(file)) { MessageBox.Show("Keine installierte CallSignal-Version gefunden.","CallSignal",MessageBoxButtons.OK,MessageBoxIcon.Information); return; }
+    try { Process.Start(new ProcessStartInfo(file){UseShellExecute=true}); Close(); }
+    catch(Exception ex) { MessageBox.Show(ex.Message,"CallSignal",MessageBoxButtons.OK,MessageBoxIcon.Error); }
+   };
+   close.Text="Schließen"; close.SetBounds(346,145,108,32); Controls.Add(close); close.Click+=delegate { Close(); };
    FormClosing+=delegate(object sender,FormClosingEventArgs e) {
     if(running && !handedOff) { cancelled=true; var request=current; if(request!=null) request.Abort(); e.Cancel=true; status.Text="Abbruch …"; }
    };

@@ -103,7 +103,7 @@ namespace CallSignalSetup {
    }
    try { Registry.CurrentUser.DeleteSubKeyTree(InstallPaths.RegistryKey,false); } catch(UnauthorizedAccessException) { }
    if(settings && Directory.Exists(InstallPaths.Data)) {
-    foreach(string name in new[]{"positions.txt","autostart-disabled.txt"}) { string file=Path.Combine(InstallPaths.Data,name); if(File.Exists(file)) File.Delete(file); }
+    foreach(string name in new[]{"positions.txt","preferences.txt","autostart-disabled.txt"}) { string file=Path.Combine(InstallPaths.Data,name); if(File.Exists(file)) File.Delete(file); }
     if(Directory.GetFileSystemEntries(InstallPaths.Data).Length==0) Directory.Delete(InstallPaths.Data);
    }
    foreach(string file in new[]{InstallPaths.App,InstallPaths.Uninstaller,InstallPaths.Marker}) if(File.Exists(file)) File.Delete(file);

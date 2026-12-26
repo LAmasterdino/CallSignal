@@ -1,6 +1,6 @@
 # CallSignal
 
-Aktuelle Version **1.1.0**.
+Aktuelle Version **1.2.0**.
 
 CallSignal zeigt auf einem Windows-PC ein blinkendes Warndreieck mit einem
 eingegebenen Grund an und spielt einen Signalton ab. Die mobile Weboberfläche
@@ -9,11 +9,24 @@ erlaubt das Auslösen aus dem lokalen Netzwerk.
 ## Installation und Bedienung
 
 1. `CallSignal-Setup.exe` aus dem neuesten [GitHub-Release](https://github.com/LAmasterdino/CallSignal/releases/latest) starten.
-2. Das Online-Setup lädt den aktuellen Offline-Installer von GitHub, prüft dessen
-   SHA-256-Prüfsumme und öffnet die Installation.
+2. Im selben Setup „Installieren“ oder „Deinstallieren“ wählen. Für die Installation
+   lädt das Setup den aktuellen Offline-Installer von GitHub und prüft dessen
+   SHA-256-Prüfsumme. Die Deinstallation öffnet den lokalen Deinstaller.
 3. CallSignal starten und `http://localhost/` öffnen.
 4. Vom Handy im gleichen Netzwerk `http://IP-DES-PC/` öffnen und im Menü
-   „Signal auslösen“ wählen.
+   „Signal auslösen“ wählen. Dort Grund und Priorität einstellen.
+
+## Prioritäten und Einstellungen
+
+- **1** zeigt Dreieck und Sprechblase mit Grund an und spielt den Signalton ab.
+- **2** zeigt nur das blinkende Dreieck an.
+- **3** sendet eine normale Windows-Benachrichtigung mit dem Grund. Windows kann
+  sie abhängig von den Benachrichtigungseinstellungen unterdrücken.
+
+Im Tab „Einstellungen“ lassen sich Schriftgröße und Signalton ändern. Der bisherige
+Standardton ist voreingestellt. Für einen eigenen Ton sind Frequenz und Dauer
+einstellbar. Die Vorschau spielt den Ton am Windows-PC ab. Einstellungen werden
+auf diesem PC gespeichert.
 
 Ohne Internetzugang kann `CallSignal-Setup-Offline.exe` aus dem Release direkt
 verwendet werden. Die installierte Version steht im Infobereich unter
@@ -56,7 +69,7 @@ Downloads und stammt aus demselben Release wie der Installer.
 
 1. Version in `VersionInfo.cs` und diese Versionsangabe ändern.
 2. `build.ps1` ausführen und die erzeugten Dateien prüfen.
-3. Ein veröffentlichtes GitHub-Release mit passendem Tag, etwa `v1.1.0`, erstellen.
+3. Ein veröffentlichtes GitHub-Release mit passendem Tag, etwa `v1.2.0`, erstellen.
 4. `CallSignal-Setup.exe`, `CallSignal-Setup-Offline.exe`,
    `CallSignal-Setup-Offline.exe.sha256` und `CallSignal-Deinstallieren.exe`
    aus `artifacts\Release\` als Release-Dateien hochladen.
@@ -71,6 +84,7 @@ Entwürfe und Vorabversionen werden von GitHub bei `latest` nicht ausgewählt.
 - `WebPages.cs` enthält die mobilen Webseiten.
 - `Installer.cs` enthält Installation und Deinstallation.
 - `OnlineSetup.cs` lädt und prüft den aktuellen Offline-Installer.
+- `SignalPreferences.cs` prüft und speichert die Einstellungen.
 - `VersionInfo.cs` enthält die Versionsnummer für Programm und Installer.
 - `CallSignal.ico` ist das Programmsymbol.
 - `build.ps1` erstellt die ausführbaren Dateien.

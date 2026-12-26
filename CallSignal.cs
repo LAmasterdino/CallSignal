@@ -16,13 +16,16 @@ namespace CallSignal {
   [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
   [STAThread] static void Main(string[] args) {
    try { SetProcessDPIAware(); } catch { }
-   int port=80;
-   if(args.Length>0 && (!Int32.TryParse(args[0],out port) || port<1 || port>65535)) { MessageBox.Show("Bitte einen Port von 1 bis 65535 angeben."); return; }
+   int port=80; bool autoStart=true;
+   foreach(string arg in args) {
+    if(arg=="--no-autostart") { autoStart=false; continue; }
+    if(!Int32.TryParse(arg,out port) || port<1 || port>65535) { MessageBox.Show("Bitte einen Port von 1 bis 65535 angeben."); return; }
+   }
    bool created;
    using(var mutex=new Mutex(true,"Local\\CallSignal-Desktop",out created)) {
     if(!created) { MessageBox.Show("CallSignal läuft bereits."); return; }
     Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
-    using(var app=new SignalContext(port)) Application.Run(app);
+    using(var app=new SignalContext(port,autoStart)) Application.Run(app);
    }
   }
  }
@@ -31,7 +34,8 @@ namespace CallSignal {
   readonly Control dispatcher;
   readonly List<Beacon> beacons=new List<Beacon>();
   readonly System.Windows.Forms.Timer blink;
-  readonly NativeAlarm alarm;
+  NativeAlarm alarm, preview;
+  volatile SignalPreferences preferences;
   readonly Icon trayIcon;
   readonly int port;
   TcpListener listener;
@@ -43,15 +47,15 @@ namespace CallSignal {
   readonly string settings=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"CallSignal","positions.txt");
   readonly Dictionary<string,PointF> positions=new Dictionary<string,PointF>();
   readonly Dictionary<string,string> destinations=new Dictionary<string,string>();
-  public SignalContext(int port) {
+  public SignalContext(int port,bool autoStart) {
    this.port=port;
    dispatcher=new Control(); var handle=dispatcher.Handle;
-   LoadPositions(); MakeBeacons();
+   preferences=SignalPreferences.Load(); LoadPositions(); MakeBeacons();
    var menu=new ContextMenuStrip();
    menu.Items.Add("Über CallSignal",null,delegate { MessageBox.Show("CallSignal · Version "+CallSignalBuild.Version,"Über CallSignal",MessageBoxButtons.OK,MessageBoxIcon.Information); });
    var startupItem=new ToolStripMenuItem("Mit Windows starten");
    menu.Items.Add(startupItem);
-   bool startupOk=StartupManager.Initialize(port);
+   bool startupOk=!autoStart || StartupManager.Initialize(port);
    startupItem.Checked=StartupManager.Enabled;
    startupItem.Click+=delegate {
     bool ok=StartupManager.SetEnabled(!StartupManager.Enabled,port);
@@ -65,7 +69,7 @@ namespace CallSignal {
    menu.Items.Add(new ToolStripSeparator());
    menu.Items.Add("Beenden",null,delegate { ExitThread(); });
    trayIcon=WarningArt.MakeIcon();
-   using(var data=CreateAlarm()) alarm=new NativeAlarm(data.ToArray());
+   alarm=CreateNativeAlarm(preferences);
    tray=new NotifyIcon(); tray.Icon=trayIcon; tray.Text="CallSignal "+CallSignalBuild.Version+" · Port "+port; tray.ContextMenuStrip=menu; tray.Visible=true;
    if(!startupOk) tray.ShowBalloonTip(5000,"Autostart nicht eingerichtet","Bitte im Menü neben der Uhr ‚Mit Windows starten‘ prüfen.",ToolTipIcon.Warning);
    tray.DoubleClick+=delegate { ActivateSignal(); };
@@ -103,9 +107,9 @@ namespace CallSignal {
     string body="Not found\n", status="404 Not Found", type="text/plain";
     if(state==4 && parts.Length>=3) {
      string[] target=parts[1].Split(new char[]{'?'},2); string path=target[0];
-     string page=parts[0]=="GET"?WebPages.Render(path,monitorCount,active,port):null;
+     string page=parts[0]=="GET"?WebPages.Render(path,monitorCount,active,port,preferences):null;
      if(page!=null) { body=page; status="200 OK"; type="text/html"; }
-     else if((parts[0]=="GET" || parts[0]=="POST") && path=="/call") {
+     else if((parts[0]=="GET" || parts[0]=="POST") && path=="/call" || parts[0]=="POST" && (path=="/settings" || path=="/settings/test-tone")) {
       string form=target.Length>1?target[1]:""; bool valid=true;
       if(parts[0]=="POST") {
        int length=0;
@@ -119,9 +123,25 @@ namespace CallSignal {
        }
       }
       if(valid) {
-       string reason=ReadReason(form);
-       Post(delegate { ActivateSignal(reason); }); body="OK\n"; status="200 OK";
-      } else { body="Ungültige Anfrage\n"; status="400 Bad Request"; }
+       try {
+        var values=ReadForm(form);
+        if(path=="/call") {
+         string reason; values.TryGetValue("reason",out reason); reason=CleanReason(reason);
+         string priority; values.TryGetValue("priority",out priority); int level=1;
+         if(priority!=null && (!Int32.TryParse(priority,out level) || level<1 || level>3)) throw new ArgumentException();
+         Post(delegate { ActivateSignal(reason,level); });
+        } else {
+         var updated=SignalPreferences.Parse(values);
+         dispatcher.Invoke((MethodInvoker)delegate {
+          if(path=="/settings") ApplyPreferences(updated);
+          else if(!PreviewTone(updated)) throw new IOException("Tonwiedergabe fehlgeschlagen.");
+         });
+        }
+        body="OK\n"; status="200 OK";
+       } catch(ArgumentException) { valid=false; }
+         catch(Exception) { body="Vorgang fehlgeschlagen\n"; status="500 Internal Server Error"; }
+      }
+      if(!valid) { body="Ungültige Anfrage\n"; status="400 Bad Request"; }
      }
     }
     byte[] payload=Encoding.UTF8.GetBytes(body);
@@ -129,18 +149,19 @@ namespace CallSignal {
     stream.Write(response,0,response.Length); stream.Write(payload,0,payload.Length);
    } catch(IOException) {} catch(SocketException) {} catch(ObjectDisposedException) {} }
   }
-  static string ReadReason(string form) {
+  static Dictionary<string,string> ReadForm(string form) {
+   var values=new Dictionary<string,string>();
    foreach(string item in form.Split('&')) {
     string[] pair=item.Split(new char[]{'='},2);
-    try {
-     if(Uri.UnescapeDataString(pair[0].Replace('+',' '))!="reason") continue;
-     string value=pair.Length>1?Uri.UnescapeDataString(pair[1].Replace('+',' ')):"";
-     var clean=new StringBuilder();
-     foreach(char c in value) { if(clean.Length>=160) break; clean.Append(Char.IsControl(c)?' ':c); }
-     return clean.ToString().Trim();
-    } catch(UriFormatException) { return ""; }
+    string key=Uri.UnescapeDataString(pair[0].Replace('+',' '));
+    values[key]=pair.Length>1?Uri.UnescapeDataString(pair[1].Replace('+',' ')):"";
    }
-   return "";
+   return values;
+  }
+  static string CleanReason(string value) {
+   var clean=new StringBuilder();
+   foreach(char c in value??"") { if(clean.Length>=160) break; clean.Append(Char.IsControl(c)?' ':c); }
+   return clean.ToString().Trim();
   }
   void MakeBeacons() {
    foreach(var b in beacons) b.Dispose(); beacons.Clear();
@@ -156,12 +177,16 @@ namespace CallSignal {
      int x=r.Right-b.Width-18, y=r.Bottom-b.Height-8;
      b.Location=new Point(x,y);
     }
-    b.Bright=true; beacons.Add(b); if(active) { b.SetReason(currentReason); b.Show(); b.Raise(); }
+    b.Bright=true; beacons.Add(b); if(active) { b.SetReason(currentReason,preferences.FontSize); b.Show(); b.Raise(); }
    }
    monitorCount=beacons.Count;
   }
-  static MemoryStream CreateAlarm() {
-   const int rate=44100, duration=3; int count=rate*duration;
+  static NativeAlarm CreateNativeAlarm(SignalPreferences p) {
+   using(var data=CreateAlarm(p)) return new NativeAlarm(data.ToArray());
+  }
+  static MemoryStream CreateAlarm(SignalPreferences p) {
+   const int rate=44100; int duration=p.Tone=="standard"?3:p.Tone=="kurz"?1:p.Tone=="glocke"?2:p.Duration;
+   int count=rate*duration;
    var mem=new MemoryStream(); var w=new BinaryWriter(mem);
    w.Write(Encoding.ASCII.GetBytes("RIFF")); w.Write(36+count*2); w.Write(Encoding.ASCII.GetBytes("WAVEfmt "));
    w.Write(16); w.Write((short)1); w.Write((short)1); w.Write(rate); w.Write(rate*2); w.Write((short)2); w.Write((short)16);
@@ -170,20 +195,43 @@ namespace CallSignal {
    for(int i=0;i<count;i++) {
     double t=(double)i/rate, cycle=t%0.5;
     double envelope=cycle<0.36?Math.Min(1,Math.Min(cycle/0.015,(0.36-cycle)/0.025)):0;
-    double frequency=((int)(t/0.5)%2==0)?920:690;
+    double frequency=p.Tone=="standard"?(((int)(t/0.5)%2==0)?920:690):p.Tone=="kurz"?1100:p.Tone=="glocke"?780:p.Frequency;
+    if(p.Tone=="glocke") envelope=Math.Min(1,t/0.01)*Math.Exp(-3*t);
+    else if(p.Tone=="kurz") { cycle=t%0.5; envelope=cycle<0.24?Math.Min(1,Math.Min(cycle/0.015,(0.24-cycle)/0.025)):0; }
+    else if(p.Tone=="custom") { cycle=t%0.5; envelope=cycle<0.4?Math.Min(1,Math.Min(cycle/0.015,(0.4-cycle)/0.025)):0; }
     phase+=2*Math.PI*frequency/rate;
-    w.Write((short)(28000*envelope*Math.Sin(phase)));
+    double wave=p.Tone=="glocke"?(Math.Sin(phase)*0.75+Math.Sin(phase*2.01)*0.25):Math.Sin(phase);
+    w.Write((short)(28000*envelope*wave));
    }
    w.Flush(); mem.Position=0; return mem;
   }
   void PlayAlarm(bool report) {
+   if(preview!=null) { preview.Dispose(); preview=null; }
    if(!alarm.Play()) {
     tray.ShowBalloonTip(5000,"Ton konnte nicht abgespielt werden","Bitte das Windows-Ausgabegerät und die Lautstärke prüfen.",ToolTipIcon.Warning);
     if(report) MessageBox.Show("Windows konnte den Signalton nicht wiedergeben. Bitte das Audio-Ausgabegerät prüfen.","CallSignal",MessageBoxButtons.OK,MessageBoxIcon.Warning);
    }
   }
+  void ApplyPreferences(SignalPreferences updated) {
+   var replacement=CreateNativeAlarm(updated);
+   try { updated.Save(); } catch { replacement.Dispose(); throw; }
+   if(preview!=null) { preview.Dispose(); preview=null; }
+   alarm.Dispose(); alarm=replacement; preferences=updated;
+   if(active) foreach(var b in beacons) { b.SetReason(currentReason,updated.FontSize); b.Raise(); }
+  }
+  bool PreviewTone(SignalPreferences updated) {
+   if(preview!=null) preview.Dispose();
+   preview=CreateNativeAlarm(updated); return preview.Play();
+  }
   void ActivateSignal() { ActivateSignal("Testsignal"); }
-  void ActivateSignal(string reason) { currentReason=reason; active=true; bright=true; foreach(var b in beacons) { b.SetReason(reason); b.Bright=true; b.Show(); b.Raise(); b.Invalidate(); } blink.Start(); PlayAlarm(false); }
+  void ActivateSignal(string reason) { ActivateSignal(reason,1); }
+  void ActivateSignal(string reason,int priority) {
+   Dismiss(); currentReason=priority==1?reason:"";
+   if(priority==3) { tray.ShowBalloonTip(5000,"CallSignal",String.IsNullOrEmpty(reason)?"Neue Nachricht":reason,ToolTipIcon.Info); return; }
+   active=true; bright=true;
+   foreach(var b in beacons) { b.SetReason(currentReason,preferences.FontSize); b.Bright=true; b.Show(); b.Raise(); b.Invalidate(); }
+   blink.Start(); if(priority==1) PlayAlarm(false);
+  }
   void Dismiss() { active=false; blink.Stop(); alarm.Stop(); foreach(var b in beacons) b.Hide(); }
   void SavePosition(Beacon b) {
    int anchorX=b.Right-48, anchorY=b.Bottom-44;
@@ -196,7 +244,7 @@ namespace CallSignal {
   void SavePositions() { try { Directory.CreateDirectory(Path.GetDirectoryName(settings)); var lines=new List<string>(); foreach(var kv in positions) lines.Add(kv.Key+"|"+destinations[kv.Key]+"|"+kv.Value.X.ToString(System.Globalization.CultureInfo.InvariantCulture)+"|"+kv.Value.Y.ToString(System.Globalization.CultureInfo.InvariantCulture)); File.WriteAllLines(settings,lines.ToArray()); } catch(IOException) {} catch(UnauthorizedAccessException) {} }
   protected override void ExitThreadCore() {
    stopping=true; Microsoft.Win32.SystemEvents.DisplaySettingsChanged-=DisplayChanged;
-   if(listener!=null) listener.Stop(); blink.Dispose(); alarm.Dispose(); foreach(var b in beacons) b.Dispose(); tray.Visible=false; tray.Dispose(); trayIcon.Dispose(); dispatcher.Dispose(); base.ExitThreadCore();
+   if(listener!=null) listener.Stop(); blink.Dispose(); if(preview!=null) preview.Dispose(); alarm.Dispose(); foreach(var b in beacons) b.Dispose(); tray.Visible=false; tray.Dispose(); trayIcon.Dispose(); dispatcher.Dispose(); base.ExitThreadCore();
   }
  }
  static class StartupManager {
@@ -287,6 +335,8 @@ namespace CallSignal {
   readonly Action dismiss; readonly Action<Beacon> save;
   Point start, origin; bool down, moved;
   string reason="";
+  int bubbleHeight=88, fontSize=12;
+  Font reasonFont=new Font("Segoe UI",12,FontStyle.Regular,GraphicsUnit.Point);
   public Beacon(string key,Action dismiss,Action<Beacon> save) {
    Key=key; this.dismiss=dismiss; this.save=save;
    FormBorderStyle=FormBorderStyle.None; ShowInTaskbar=false; TopMost=true; StartPosition=FormStartPosition.Manual; AutoScaleMode=AutoScaleMode.None;
@@ -294,24 +344,27 @@ namespace CallSignal {
    using(var shape=WarningArt.Triangle(new RectangleF(2,1,44,41))) Region=new Region(shape);
    var tip=new ToolTip(); tip.SetToolTip(this,"Ziehen zum Verschieben · Klicken zum Schließen"); Disposed+=delegate { tip.Dispose(); };
   }
-  PointF[] Tail() { return new PointF[]{new PointF(Width-43,87),new PointF(Width-24,103),new PointF(Width-20,87)}; }
+  PointF[] Tail() { return new PointF[]{new PointF(Width-43,bubbleHeight),new PointF(Width-24,bubbleHeight+15),new PointF(Width-20,bubbleHeight)}; }
   RectangleF TriangleBounds() { return new RectangleF(Width-46,Height-43,44,41); }
   public void Raise() { SetWindowPos(Handle,new IntPtr(-1),0,0,0,0,0x0013); }
   void KeepInWorkingArea() {
    var r=Screen.FromPoint(new Point(Right-24,Bottom-22)).WorkingArea;
    Location=new Point(Math.Max(r.Left,Math.Min(r.Right-Width,Left)),Math.Max(r.Top,Math.Min(r.Bottom-Height-4,Top)));
   }
-  public void SetReason(string value) {
+  public void SetReason(string value,int size) {
    reason=value??""; bool expanded=reason.Length>0;
+   if(size!=fontSize) { reasonFont.Dispose(); reasonFont=new Font("Segoe UI",size,FontStyle.Regular,GraphicsUnit.Point); fontSize=size; }
    int anchorX=Right-48, anchorY=Bottom-44;
    var screen=Screen.FromPoint(new Point(anchorX+24,anchorY+22)).WorkingArea;
-   Size=expanded?new Size(280,140):new Size(48,44);
+   var measured=TextRenderer.MeasureText(reason,reasonFont,new Size(332,600),TextFormatFlags.WordBreak|TextFormatFlags.NoPrefix);
+   bubbleHeight=Math.Max(60,Math.Min(Math.Min(500,screen.Height-60),measured.Height+20));
+   Size=expanded?new Size(360,bubbleHeight+52):new Size(48,44);
    int x=anchorX+48-Width, y=anchorY+44-Height;
    Location=new Point(Math.Max(screen.Left,Math.Min(screen.Right-Width,x)),Math.Max(screen.Top,Math.Min(screen.Bottom-Height-4,y)));
    using(var triangle=WarningArt.Triangle(TriangleBounds())) {
     var region=new Region(triangle);
     if(expanded) {
-     using(var bubble=WarningArt.Rounded(new RectangleF(2,2,276,88),12)) region.Union(bubble);
+     using(var bubble=WarningArt.Rounded(new RectangleF(2,2,Width-4,bubbleHeight),12)) region.Union(bubble);
      using(var tail=new GraphicsPath()) { tail.AddPolygon(Tail()); region.Union(tail); }
     }
     Region=region;
@@ -324,15 +377,16 @@ namespace CallSignal {
    var g=e.Graphics; g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
    if(reason.Length>0) {
     using(var white=new SolidBrush(Color.White)) {
-     using(var bubble=WarningArt.Rounded(new RectangleF(2,2,276,88),12)) g.FillPath(white,bubble);
+     using(var bubble=WarningArt.Rounded(new RectangleF(2,2,Width-4,bubbleHeight),12)) g.FillPath(white,bubble);
      g.FillPolygon(white,Tail());
     }
-    TextRenderer.DrawText(g,reason,Font,new Rectangle(14,9,252,74),Color.FromArgb(32,36,42),TextFormatFlags.WordBreak|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix|TextFormatFlags.VerticalCenter);
+    TextRenderer.DrawText(g,reason,reasonFont,new Rectangle(14,9,Width-28,bubbleHeight-14),Color.FromArgb(32,36,42),TextFormatFlags.WordBreak|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix|TextFormatFlags.VerticalCenter);
    }
    WarningArt.Draw(g,TriangleBounds(),Bright);
   }
   protected override void OnMouseDown(MouseEventArgs e) { if(e.Button==MouseButtons.Left) { down=true; moved=false; start=Cursor.Position; origin=Location; Capture=true; } else if(e.Button==MouseButtons.Right) dismiss(); }
   protected override void OnMouseMove(MouseEventArgs e) { if(!down) return; var p=Cursor.Position; int dx=p.X-start.X,dy=p.Y-start.Y; if(Math.Abs(dx)+Math.Abs(dy)>4) moved=true; if(moved) { var v=SystemInformation.VirtualScreen; Location=new Point(Math.Max(v.Left,Math.Min(v.Right-Width,origin.X+dx)),Math.Max(v.Top,Math.Min(v.Bottom-Height,origin.Y+dy))); } }
   protected override void OnMouseUp(MouseEventArgs e) { if(!down || e.Button!=MouseButtons.Left) return; down=false; Capture=false; if(moved) { KeepInWorkingArea(); Raise(); save(this); } else dismiss(); }
+  protected override void Dispose(bool disposing) { if(disposing && reasonFont!=null) { reasonFont.Dispose(); reasonFont=null; } base.Dispose(disposing); }
  }
 }
