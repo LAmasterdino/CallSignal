@@ -34,7 +34,7 @@ ul{padding-left:22px;color:#515965}code{background:#e8eaed;padding:2px 5px;borde
      title="Signal auslösen";
      content=@"<h1>Signal auslösen</h1><p>Der Grund erscheint auf allen Monitoren am PC.</p>
 <div class='card'><form id='callForm' action='/call' method='post'><label for='reason'>Grund</label><textarea id='reason' name='reason' maxlength='160' placeholder='z. B. Hilfe am Empfang benötigt' required></textarea><small>Maximal 160 Zeichen</small>
-<label for='priority'>Priorität</label><select id='priority' name='priority'><option value='1'>1 · Dreieck, Text und Ton</option><option value='2'>2 · Nur Dreieck</option><option value='3'>3 · Windows-Benachrichtigung</option></select>
+<label for='priority'>Priorität</label><select id='priority' name='priority'><option value='1'>1 · Dreieck, Text und Ton</option><option value='2'>2 · Nur Dreieck</option><option value='3'>3 · Windows-Benachrichtigung</option><option value='4'>4 · Dreieck und Text ohne Ton</option></select>
 <button id='send' type='submit'>Signal auslösen</button></form><p id='status' role='status' aria-live='polite'></p></div>
 <script>document.getElementById('callForm').addEventListener('submit',async function(e){
 e.preventDefault();const button=document.getElementById('send'),status=document.getElementById('status');

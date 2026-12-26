@@ -1,6 +1,6 @@
 # CallSignal
 
-Aktuelle Version **1.3.0**.
+Aktuelle Version **1.4.0**.
 
 CallSignal zeigt auf einem Windows-PC ein blinkendes Warndreieck mit einem
 eingegebenen Grund an und spielt einen Signalton ab. Die mobile Weboberfläche
@@ -14,6 +14,8 @@ erlaubt das Auslösen aus dem lokalen Netzwerk.
    SHA-256-Prüfsumme. Die Deinstallation öffnet den lokalen Deinstaller.
    Nach erfolgreicher Installation zeigt das Setup die lokalen Netzwerkadressen
    und die Adresse für diesen PC an.
+   Mit „Aktualisieren“ prüft das Setup die installierte Version und lädt bei Bedarf
+   das neueste Release. Einstellungen und Verknüpfungen bleiben erhalten.
 3. CallSignal starten und `http://localhost/` öffnen.
    Beim Start zeigt ein kleines Fenster den Fortschritt an.
 4. Vom Handy im gleichen Netzwerk `http://IP-DES-PC/` öffnen und im Menü
@@ -25,6 +27,7 @@ erlaubt das Auslösen aus dem lokalen Netzwerk.
 - **2** zeigt nur das blinkende Dreieck an.
 - **3** sendet eine normale Windows-Benachrichtigung mit dem Grund. Windows kann
   sie abhängig von den Benachrichtigungseinstellungen unterdrücken.
+- **4** zeigt Dreieck und Text ohne Signalton an.
 
 Im Tab „Einstellungen“ lassen sich Schriftgröße und Signalton ändern. Der bisherige
 Standardton ist voreingestellt. Für einen eigenen Ton sind Frequenz und Dauer

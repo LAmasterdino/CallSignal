@@ -94,6 +94,13 @@ namespace CallSignalSetup {
     else MessageBox.Show("Die Firewall-Regel wurde nicht eingerichtet. Der lokale Zugriff funktioniert weiterhin.","CallSignal",MessageBoxButtons.OK,MessageBoxIcon.Warning);
    }
   }
+  public static void Update() {
+   if(!InstallPaths.Installed || !File.Exists(InstallPaths.App)) throw new IOException("Keine zugehörige CallSignal-Installation gefunden.");
+   Extract("CallSignalPayload",InstallPaths.App); Extract("UninstallPayload",InstallPaths.Uninstaller);
+   using(var key=Registry.CurrentUser.OpenSubKey(InstallPaths.RegistryKey,true)) {
+    if(key!=null) key.SetValue("DisplayVersion",CallSignalBuild.Version);
+   }
+  }
   public static void Remove(bool settings) {
    if(!InstallPaths.Installed) throw new IOException("Keine zugehörige CallSignal-Installation gefunden.");
    Links.RemoveIfOwned(InstallPaths.DesktopLink); Links.RemoveIfOwned(InstallPaths.StartupLink);
@@ -156,6 +163,28 @@ namespace CallSignalSetup {
    } catch(Exception ex) { MessageBox.Show(ex.Message,"CallSignal",MessageBoxButtons.OK,MessageBoxIcon.Error); }
   }
  }
+ class UpdateForm : Form {
+  readonly Button action=new Button(),cancel=new Button();
+  public UpdateForm() {
+   Text="CallSignal aktualisieren"; ClientSize=new Size(465,185); StartPosition=FormStartPosition.CenterScreen;
+   FormBorderStyle=FormBorderStyle.FixedDialog; MaximizeBox=false; MinimizeBox=false; BackColor=Color.White; Font=new Font("Segoe UI",10);
+   Controls.Add(new Label{Text="CallSignal aktualisieren",Font=new Font("Segoe UI",19,FontStyle.Bold),Location=new Point(22,16),AutoSize=true});
+   Controls.Add(new Label{Text="Programmdateien werden ersetzt. Einstellungen, Verknüpfungen und Firewall-Regeln bleiben erhalten.",Location=new Point(24,62),Size=new Size(414,52)});
+   action.Text="Aktualisieren"; action.SetBounds(230,133,125,34); Controls.Add(action);
+   cancel.Text="Abbrechen"; cancel.SetBounds(362,133,90,34); cancel.DialogResult=DialogResult.Cancel; Controls.Add(cancel); CancelButton=cancel; AcceptButton=action;
+   action.Click+=delegate {
+    try {
+     if(!InstallPaths.Installed) { MessageBox.Show("Keine zugehörige CallSignal-Installation gefunden.","CallSignal"); return; }
+     bool restart=false;
+     foreach(var p in Process.GetProcessesByName("CallSignal")) { try { if(InstallPaths.Same(p.MainModule.FileName,InstallPaths.App)) restart=true; } catch {} finally { p.Dispose(); } }
+     if(!Operations.CloseApps(false)) return;
+     Operations.Update();
+     MessageBox.Show("CallSignal wurde erfolgreich auf Version "+CallSignalBuild.Version+" aktualisiert.","CallSignal",MessageBoxButtons.OK,MessageBoxIcon.Information);
+     if(restart) Process.Start(InstallPaths.App); Close();
+    } catch(Exception ex) { MessageBox.Show(ex.Message,"CallSignal",MessageBoxButtons.OK,MessageBoxIcon.Error); }
+   };
+  }
+ }
  static class Program {
   static void CleanTemporaryCopy() {
    string self=Application.ExecutablePath;
@@ -176,6 +205,9 @@ namespace CallSignalSetup {
 #endif
    }
    Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
+#if !UNINSTALLER
+   if(args.Length==1 && args[0]=="--update") { Application.Run(new UpdateForm()); return 0; }
+#endif
    if(args.Length==3 && args[0]=="--finish") {
     try {
      int pid=Int32.Parse(args[1]); try { using(var p=Process.GetProcessById(pid)) { if(!p.WaitForExit(10000)) throw new IOException("Die Deinstallation konnte nicht fortgesetzt werden."); } } catch(ArgumentException) {}

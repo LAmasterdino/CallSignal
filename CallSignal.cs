@@ -153,7 +153,7 @@ namespace CallSignal {
         if(path=="/call") {
          string reason; values.TryGetValue("reason",out reason); reason=CleanReason(reason);
          string priority; values.TryGetValue("priority",out priority); int level=1;
-         if(priority!=null && (!Int32.TryParse(priority,out level) || level<1 || level>3)) throw new ArgumentException();
+         if(priority!=null && (!Int32.TryParse(priority,out level) || level<1 || level>4)) throw new ArgumentException();
          Post(delegate { ActivateSignal(reason,level); });
         } else {
          var updated=SignalPreferences.Parse(values);
@@ -251,7 +251,7 @@ namespace CallSignal {
   void ActivateSignal() { ActivateSignal("Testsignal"); }
   void ActivateSignal(string reason) { ActivateSignal(reason,1); }
   void ActivateSignal(string reason,int priority) {
-   Dismiss(); currentReason=priority==1?reason:"";
+   Dismiss(); currentReason=(priority==1 || priority==4)?reason:"";
    if(priority==3) { tray.ShowBalloonTip(5000,"CallSignal",String.IsNullOrEmpty(reason)?"Neue Nachricht":reason,ToolTipIcon.Info); return; }
    active=true; bright=true;
    foreach(var b in beacons) { b.SetReason(currentReason,preferences.FontSize); b.Bright=true; b.Show(); b.Raise(); b.Invalidate(); }

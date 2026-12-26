@@ -45,21 +45,23 @@ namespace CallSignalOnlineSetup {
  }
  class SetupForm : Form {
   readonly Label status=new Label(); readonly ProgressBar progress=new ProgressBar(); readonly Button close=new Button();
-  readonly Button install=new Button(),uninstall=new Button();
+  readonly Button install=new Button(),update=new Button(),uninstall=new Button();
+  bool updateRequested;
   volatile bool cancelled, running, handedOff;
   volatile HttpWebRequest current;
   public SetupForm() {
    Text="CallSignal Online-Setup"; ClientSize=new Size(480,195); StartPosition=FormStartPosition.CenterScreen;
    FormBorderStyle=FormBorderStyle.FixedDialog; MaximizeBox=false; MinimizeBox=false; BackColor=Color.White; Font=new Font("Segoe UI",10);
    Controls.Add(new Label{Text="CallSignal Setup",Font=new Font("Segoe UI",19,FontStyle.Bold),Location=new Point(22,16),AutoSize=true});
-   status.SetBounds(24,62,430,45); status.Text="Installation oder Deinstallation auswählen."; Controls.Add(status);
+   status.SetBounds(24,62,430,45); status.Text="Installation, Update oder Deinstallation auswählen."; Controls.Add(status);
    progress.SetBounds(24,110,430,18); progress.Style=ProgressBarStyle.Marquee; progress.Visible=false; Controls.Add(progress);
    install.Text="Installieren"; install.SetBounds(24,125,125,36); Controls.Add(install);
-   uninstall.Text="Deinstallieren"; uninstall.SetBounds(157,125,135,36); Controls.Add(uninstall);
-   install.Click+=delegate {
-    running=true; install.Enabled=false; uninstall.Enabled=false; progress.Visible=true; close.Text="Abbrechen";
-    status.Text="Neuestes GitHub-Release wird ermittelt …";
-    var thread=new Thread(DownloadAndStart); thread.IsBackground=true; thread.Start();
+   update.Text="Aktualisieren"; update.SetBounds(157,125,130,36); Controls.Add(update);
+   uninstall.Text="Deinstallieren"; uninstall.SetBounds(295,125,155,36); Controls.Add(uninstall);
+   install.Click+=delegate { BeginDownload(false); };
+   update.Click+=delegate {
+    if(!File.Exists(InstalledApp)) { MessageBox.Show("Keine installierte CallSignal-Version gefunden. Bitte zuerst installieren.","CallSignal",MessageBoxButtons.OK,MessageBoxIcon.Information); return; }
+    BeginDownload(true);
    };
    uninstall.Click+=delegate {
     string file=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","CallSignal","Deinstallieren.exe");
@@ -67,10 +69,17 @@ namespace CallSignalOnlineSetup {
     try { Process.Start(new ProcessStartInfo(file){UseShellExecute=true}); Close(); }
     catch(Exception ex) { MessageBox.Show(ex.Message,"CallSignal",MessageBoxButtons.OK,MessageBoxIcon.Error); }
    };
-   close.Text="Schließen"; close.SetBounds(346,145,108,32); Controls.Add(close); close.Click+=delegate { Close(); };
+   close.Text="Schließen"; close.SetBounds(346,160,108,32); Controls.Add(close); close.Click+=delegate { Close(); };
    FormClosing+=delegate(object sender,FormClosingEventArgs e) {
     if(running && !handedOff) { cancelled=true; var request=current; if(request!=null) request.Abort(); e.Cancel=true; status.Text="Abbruch …"; }
    };
+  }
+  static string InstalledApp { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","CallSignal","CallSignal.exe"); } }
+  void BeginDownload(bool updateMode) {
+    updateRequested=updateMode;
+    running=true; install.Enabled=false; update.Enabled=false; uninstall.Enabled=false; progress.Visible=true; close.Text="Abbrechen";
+    status.Text="Neuestes GitHub-Release wird ermittelt …";
+    var thread=new Thread(DownloadAndStart); thread.IsBackground=true; thread.Start();
   }
   void Ui(MethodInvoker action) { try { if(!IsDisposed && IsHandleCreated) BeginInvoke(action); } catch(InvalidOperationException) {} }
   void Status(string text,int percent) {
@@ -107,6 +116,13 @@ namespace CallSignalOnlineSetup {
    try {
     ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
     string tag; var assets=Releases.Assets(ReadText(Releases.Latest,2*1024*1024),out tag);
+    if(updateRequested) {
+     Version latest,installed;
+     if(!Version.TryParse(tag.TrimStart('v','V'),out latest) || !Version.TryParse(FileVersionInfo.GetVersionInfo(InstalledApp).FileVersion,out installed)) throw new IOException("Die Versionsnummer konnte nicht geprüft werden.");
+     if(latest<=installed) {
+      Ui(delegate { MessageBox.Show("CallSignal ist bereits aktuell (Version "+installed+").","CallSignal",MessageBoxButtons.OK,MessageBoxIcon.Information); }); return;
+     }
+    }
     Status("Release "+tag+" wird geprüft …",-1);
     string expected=Releases.ParseHash(ReadText(assets[Releases.Checksum],4096));
     dir=Path.Combine(Path.GetTempPath(),"CallSignal-Setup-"+Guid.NewGuid().ToString("N")); Directory.CreateDirectory(dir);
@@ -115,7 +131,7 @@ namespace CallSignalOnlineSetup {
     string actual; using(var input=File.OpenRead(file)) using(var sha=SHA256.Create()) actual=BitConverter.ToString(sha.ComputeHash(input)).Replace("-","");
     if(actual!=expected) throw new IOException("Die Prüfsumme stimmt nicht überein. Der Installer wurde nicht gestartet.");
     if(cancelled) throw new OperationCanceledException();
-    using(var process=Process.Start(new ProcessStartInfo(file){UseShellExecute=true,WorkingDirectory=dir})) {
+    using(var process=Process.Start(new ProcessStartInfo(file,updateRequested?"--update":""){UseShellExecute=true,WorkingDirectory=dir})) {
      handedOff=true; Ui(delegate { Hide(); }); process.WaitForExit();
     }
    } catch(Exception ex) {
