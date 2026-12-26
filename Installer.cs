@@ -84,7 +84,7 @@ namespace CallSignalSetup {
    else { Links.RemoveIfOwned(InstallPaths.StartupLink,true); File.WriteAllText(InstallPaths.Disabled,"disabled"); }
    try {
     using(var key=Registry.CurrentUser.CreateSubKey(InstallPaths.RegistryKey)) {
-     key.SetValue("DisplayName","CallSignal"); key.SetValue("DisplayVersion","1.0"); key.SetValue("Publisher","CallSignal");
+     key.SetValue("DisplayName","CallSignal"); key.SetValue("DisplayVersion",CallSignalBuild.Version); key.SetValue("Publisher","CallSignal");
      key.SetValue("InstallLocation",InstallPaths.Root); key.SetValue("UninstallString","\""+InstallPaths.Uninstaller+"\"");
      key.SetValue("NoModify",1,RegistryValueKind.DWord); key.SetValue("NoRepair",1,RegistryValueKind.DWord);
     }

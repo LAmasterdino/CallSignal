@@ -48,6 +48,7 @@ namespace CallSignal {
    dispatcher=new Control(); var handle=dispatcher.Handle;
    LoadPositions(); MakeBeacons();
    var menu=new ContextMenuStrip();
+   menu.Items.Add("Über CallSignal",null,delegate { MessageBox.Show("CallSignal · Version "+CallSignalBuild.Version,"Über CallSignal",MessageBoxButtons.OK,MessageBoxIcon.Information); });
    var startupItem=new ToolStripMenuItem("Mit Windows starten");
    menu.Items.Add(startupItem);
    bool startupOk=StartupManager.Initialize(port);
@@ -65,7 +66,7 @@ namespace CallSignal {
    menu.Items.Add("Beenden",null,delegate { ExitThread(); });
    trayIcon=WarningArt.MakeIcon();
    using(var data=CreateAlarm()) alarm=new NativeAlarm(data.ToArray());
-   tray=new NotifyIcon(); tray.Icon=trayIcon; tray.Text="CallSignal · Port "+port; tray.ContextMenuStrip=menu; tray.Visible=true;
+   tray=new NotifyIcon(); tray.Icon=trayIcon; tray.Text="CallSignal "+CallSignalBuild.Version+" · Port "+port; tray.ContextMenuStrip=menu; tray.Visible=true;
    if(!startupOk) tray.ShowBalloonTip(5000,"Autostart nicht eingerichtet","Bitte im Menü neben der Uhr ‚Mit Windows starten‘ prüfen.",ToolTipIcon.Warning);
    tray.DoubleClick+=delegate { ActivateSignal(); };
    blink=new System.Windows.Forms.Timer(); blink.Interval=550;

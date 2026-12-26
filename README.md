@@ -1,17 +1,23 @@
 # CallSignal
 
-Eine Windows-Anwendung für lokale Signale. Ein kleiner HTTP-Dienst stellt eine
-mobile Weboberfläche bereit. Beim Auslösen erscheinen ein blinkendes
-Warndreieck und der eingegebene Grund auf den angeschlossenen Monitoren. Dazu
-erklingt ein Signalton.
+Aktuelle Version **1.1.0**.
 
-## Bedienung
+CallSignal zeigt auf einem Windows-PC ein blinkendes Warndreieck mit einem
+eingegebenen Grund an und spielt einen Signalton ab. Die mobile Weboberfläche
+erlaubt das Auslösen aus dem lokalen Netzwerk.
 
-1. `CallSignal-Setup.exe` starten und die gewünschten Optionen auswählen.
-2. CallSignal muss auf dem Windows-PC laufen. Die Seite ist unter
-   `http://localhost/` erreichbar.
-3. Vom Handy im gleichen lokalen Netzwerk `http://IP-DES-PC/` öffnen.
-4. Im Menü „Signal auslösen“ wählen, einen Grund eingeben und absenden.
+## Installation und Bedienung
+
+1. `CallSignal-Setup.exe` aus dem neuesten [GitHub-Release](https://github.com/LAmasterdino/CallSignal/releases/latest) starten.
+2. Das Online-Setup lädt den aktuellen Offline-Installer von GitHub, prüft dessen
+   SHA-256-Prüfsumme und öffnet die Installation.
+3. CallSignal starten und `http://localhost/` öffnen.
+4. Vom Handy im gleichen Netzwerk `http://IP-DES-PC/` öffnen und im Menü
+   „Signal auslösen“ wählen.
+
+Ohne Internetzugang kann `CallSignal-Setup-Offline.exe` aus dem Release direkt
+verwendet werden. Die installierte Version steht im Infobereich unter
+„Über CallSignal“ und auf der Statusseite.
 
 Der HTTP-Dienst verwendet standardmäßig Port 80. Ein anderer Port kann beim
 Programmstart als Argument übergeben werden. In diesem Fall muss er auch in
@@ -40,14 +46,31 @@ Voraussetzungen sind Windows und .NET Framework 4.x mit dem C#-Compiler
 .\build.ps1
 ```
 
-Die Anwendung, der Installer und der Deinstaller liegen anschließend unter
-`artifacts\Release\`. Der Installer enthält Anwendung und Deinstaller als
-Ressourcen. Die erzeugten Dateien sind nicht signiert.
+Die Anwendung, der Online-Installer, der Offline-Installer, seine SHA-256-Datei
+und der Deinstaller liegen anschließend unter `artifacts\Release\`.
+Der Offline-Installer enthält Anwendung und Deinstaller als Ressourcen.
+Die erzeugten Dateien sind nicht signiert. Die Prüfsumme schützt vor beschädigten
+Downloads und stammt aus demselben Release wie der Installer.
+
+## Release veröffentlichen
+
+1. Version in `VersionInfo.cs` und diese Versionsangabe ändern.
+2. `build.ps1` ausführen und die erzeugten Dateien prüfen.
+3. Ein veröffentlichtes GitHub-Release mit passendem Tag, etwa `v1.1.0`, erstellen.
+4. `CallSignal-Setup.exe`, `CallSignal-Setup-Offline.exe`,
+   `CallSignal-Setup-Offline.exe.sha256` und `CallSignal-Deinstallieren.exe`
+   aus `artifacts\Release\` als Release-Dateien hochladen.
+
+Das Online-Setup verwendet GitHubs `releases/latest` und benötigt den
+Offline-Installer und seine Prüfsumme mit den oben genannten Dateinamen.
+Entwürfe und Vorabversionen werden von GitHub bei `latest` nicht ausgewählt.
 
 ## Dateien
 
 - `CallSignal.cs` enthält Desktop-Anzeige, Ton, HTTP-Dienst und Autostart.
 - `WebPages.cs` enthält die mobilen Webseiten.
 - `Installer.cs` enthält Installation und Deinstallation.
+- `OnlineSetup.cs` lädt und prüft den aktuellen Offline-Installer.
+- `VersionInfo.cs` enthält die Versionsnummer für Programm und Installer.
 - `CallSignal.ico` ist das Programmsymbol.
 - `build.ps1` erstellt die ausführbaren Dateien.

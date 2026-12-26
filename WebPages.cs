@@ -39,7 +39,7 @@ catch(err){status.className='error';status.textContent='Signal konnte nicht ausg
      break;
     case "/status":
      title="Status";
-     content="<h1>Status</h1><p>Informationen zu dieser CallSignal-Instanz.</p><div class='card'><h2>Webdienst erreichbar</h2><ul><li>Monitore beim Start oder bei der letzten Anzeigeänderung: "+monitors+"</li><li>HTTP-Port: "+port+"</li><li>Signal: "+(active?"Aktiv":"Geschlossen")+"</li></ul></div>";
+     content="<h1>Status</h1><p>Informationen zu dieser CallSignal-Instanz.</p><div class='card'><h2>Webdienst erreichbar</h2><ul><li>Version: "+CallSignalBuild.Version+"</li><li>Monitore beim Start oder bei der letzten Anzeigeänderung: "+monitors+"</li><li>HTTP-Port: "+port+"</li><li>Signal: "+(active?"Aktiv":"Geschlossen")+"</li></ul></div>";
      break;
     case "/hilfe":
      title="Hilfe";

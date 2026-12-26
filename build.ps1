@@ -10,12 +10,17 @@ $icon = Join-Path $root 'CallSignal.ico'
 $app = Join-Path $out 'CallSignal.exe'
 $remove = Join-Path $out 'CallSignal-Deinstallieren.exe'
 $setup = Join-Path $out 'CallSignal-Setup.exe'
+$offline = Join-Path $out 'CallSignal-Setup-Offline.exe'
+$version = Join-Path $root 'VersionInfo.cs'
 function Invoke-CallSignalCompiler([string[]]$CompilerArguments) {
     & $framework @CompilerArguments
     if ($LASTEXITCODE -ne 0) { throw "C#-Compiler fehlgeschlagen ($LASTEXITCODE)." }
 }
 $common = @('/nologo','/target:winexe','/optimize+',"/win32icon:$icon",'/reference:System.Windows.Forms.dll','/reference:System.Drawing.dll')
-Invoke-CallSignalCompiler ($common + @("/out:$app",(Join-Path $root 'CallSignal.cs'),(Join-Path $root 'WebPages.cs')))
-Invoke-CallSignalCompiler ($common + @('/define:UNINSTALLER',"/out:$remove",(Join-Path $root 'Installer.cs')))
-Invoke-CallSignalCompiler ($common + @("/resource:$app,CallSignalPayload","/resource:$remove,UninstallPayload","/out:$setup",(Join-Path $root 'Installer.cs')))
+Invoke-CallSignalCompiler ($common + @("/out:$app",(Join-Path $root 'CallSignal.cs'),(Join-Path $root 'WebPages.cs'),$version))
+Invoke-CallSignalCompiler ($common + @('/define:UNINSTALLER',"/out:$remove",(Join-Path $root 'Installer.cs'),$version))
+Invoke-CallSignalCompiler ($common + @("/resource:$app,CallSignalPayload","/resource:$remove,UninstallPayload","/out:$offline",(Join-Path $root 'Installer.cs'),$version))
+Invoke-CallSignalCompiler ($common + @('/reference:System.Web.Extensions.dll',"/out:$setup",(Join-Path $root 'OnlineSetup.cs'),$version))
+$hash = (Get-FileHash -Algorithm SHA256 $offline).Hash
+[IO.File]::WriteAllText("$offline.sha256", "$hash  CallSignal-Setup-Offline.exe`r`n", [Text.Encoding]::ASCII)
 Write-Host "Erstellt in $out"
