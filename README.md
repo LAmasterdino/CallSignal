@@ -1,6 +1,6 @@
 # CallSignal
 
-Aktuelle Version **1.2.0**.
+Aktuelle Version **1.3.0**.
 
 CallSignal zeigt auf einem Windows-PC ein blinkendes Warndreieck mit einem
 eingegebenen Grund an und spielt einen Signalton ab. Die mobile Weboberfläche
@@ -12,7 +12,10 @@ erlaubt das Auslösen aus dem lokalen Netzwerk.
 2. Im selben Setup „Installieren“ oder „Deinstallieren“ wählen. Für die Installation
    lädt das Setup den aktuellen Offline-Installer von GitHub und prüft dessen
    SHA-256-Prüfsumme. Die Deinstallation öffnet den lokalen Deinstaller.
+   Nach erfolgreicher Installation zeigt das Setup die lokalen Netzwerkadressen
+   und die Adresse für diesen PC an.
 3. CallSignal starten und `http://localhost/` öffnen.
+   Beim Start zeigt ein kleines Fenster den Fortschritt an.
 4. Vom Handy im gleichen Netzwerk `http://IP-DES-PC/` öffnen und im Menü
    „Signal auslösen“ wählen. Dort Grund und Priorität einstellen.
 
@@ -84,6 +87,7 @@ Entwürfe und Vorabversionen werden von GitHub bei `latest` nicht ausgewählt.
 - `WebPages.cs` enthält die mobilen Webseiten.
 - `Installer.cs` enthält Installation und Deinstallation.
 - `OnlineSetup.cs` lädt und prüft den aktuellen Offline-Installer.
+- `NetworkAddresses.cs` ermittelt die lokalen IPv4-Adressen für die Installationsanzeige.
 - `SignalPreferences.cs` prüft und speichert die Einstellungen.
 - `VersionInfo.cs` enthält die Versionsnummer für Programm und Installer.
 - `CallSignal.ico` ist das Programmsymbol.

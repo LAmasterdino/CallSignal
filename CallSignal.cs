@@ -25,8 +25,28 @@ namespace CallSignal {
    using(var mutex=new Mutex(true,"Local\\CallSignal-Desktop",out created)) {
     if(!created) { MessageBox.Show("CallSignal läuft bereits."); return; }
     Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
-    using(var app=new SignalContext(port,autoStart)) Application.Run(app);
+    using(var splash=new StartupProgress()) {
+     splash.Show(); splash.Report(5,"Programm wird gestartet …");
+     using(var app=new SignalContext(port,autoStart,splash.Report)) {
+      splash.Report(100,"Start abgeschlossen"); splash.Finish(); Application.Run(app);
+     }
+    }
    }
+  }
+ }
+ class StartupProgress : Form {
+  readonly Label status=new Label(); readonly ProgressBar bar=new ProgressBar();
+  readonly System.Diagnostics.Stopwatch elapsed=System.Diagnostics.Stopwatch.StartNew();
+  public StartupProgress() {
+   Text="CallSignal"; ClientSize=new Size(390,125); StartPosition=FormStartPosition.CenterScreen;
+   FormBorderStyle=FormBorderStyle.FixedDialog; ControlBox=false; ShowInTaskbar=false; TopMost=true; BackColor=Color.White;
+   Controls.Add(new Label{Text="CallSignal startet",Font=new Font("Segoe UI",17,FontStyle.Bold),Location=new Point(20,12),AutoSize=true});
+   status.SetBounds(22,51,346,25); Controls.Add(status); bar.SetBounds(22,83,346,18); Controls.Add(bar);
+  }
+  public void Report(int percent,string text) { status.Text=text; bar.Value=Math.Max(0,Math.Min(100,percent)); Refresh(); Application.DoEvents(); }
+  public void Finish() {
+   while(elapsed.ElapsedMilliseconds<650) { Application.DoEvents(); Thread.Sleep(15); }
+   Hide();
   }
  }
  class SignalContext : ApplicationContext {
@@ -47,10 +67,13 @@ namespace CallSignal {
   readonly string settings=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"CallSignal","positions.txt");
   readonly Dictionary<string,PointF> positions=new Dictionary<string,PointF>();
   readonly Dictionary<string,string> destinations=new Dictionary<string,string>();
-  public SignalContext(int port,bool autoStart) {
+  public SignalContext(int port,bool autoStart,Action<int,string> progress=null) {
+   if(progress==null) progress=delegate { };
    this.port=port;
    dispatcher=new Control(); var handle=dispatcher.Handle;
+   progress(20,"Einstellungen werden geladen …");
    preferences=SignalPreferences.Load(); LoadPositions(); MakeBeacons();
+   progress(45,"Bildschirme werden vorbereitet …");
    var menu=new ContextMenuStrip();
    menu.Items.Add("Über CallSignal",null,delegate { MessageBox.Show("CallSignal · Version "+CallSignalBuild.Version,"Über CallSignal",MessageBoxButtons.OK,MessageBoxIcon.Information); });
    var startupItem=new ToolStripMenuItem("Mit Windows starten");
@@ -69,6 +92,7 @@ namespace CallSignal {
    menu.Items.Add(new ToolStripSeparator());
    menu.Items.Add("Beenden",null,delegate { ExitThread(); });
    trayIcon=WarningArt.MakeIcon();
+   progress(65,"Signalton wird vorbereitet …");
    alarm=CreateNativeAlarm(preferences);
    tray=new NotifyIcon(); tray.Icon=trayIcon; tray.Text="CallSignal "+CallSignalBuild.Version+" · Port "+port; tray.ContextMenuStrip=menu; tray.Visible=true;
    if(!startupOk) tray.ShowBalloonTip(5000,"Autostart nicht eingerichtet","Bitte im Menü neben der Uhr ‚Mit Windows starten‘ prüfen.",ToolTipIcon.Warning);
@@ -76,6 +100,7 @@ namespace CallSignal {
    blink=new System.Windows.Forms.Timer(); blink.Interval=550;
    blink.Tick+=delegate { bright=!bright; foreach(var b in beacons) { b.Bright=bright; b.Invalidate(); } };
    Microsoft.Win32.SystemEvents.DisplaySettingsChanged+=DisplayChanged;
+   progress(85,"Netzwerkdienst wird gestartet …");
    try {
     listener=new TcpListener(IPAddress.Any,port); listener.Start(64);
     var thread=new Thread(Listen); thread.IsBackground=true; thread.Start();

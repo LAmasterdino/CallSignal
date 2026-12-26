@@ -6,6 +6,6 @@ using System.Reflection;
 [assembly: AssemblyFileVersion(CallSignalBuild.AssemblyVersion)]
 
 public static class CallSignalBuild {
-    public const string Version = "1.2.0";
-    public const string AssemblyVersion = "1.2.0.0";
+    public const string Version = "1.3.0";
+    public const string AssemblyVersion = "1.3.0.0";
 }

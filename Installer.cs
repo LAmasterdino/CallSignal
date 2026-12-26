@@ -150,7 +150,7 @@ namespace CallSignalSetup {
     } else {
      if(!Operations.CloseApps(true)) return;
      Operations.Install(desktop.Checked,startup.Checked,firewall.Checked);
-     MessageBox.Show("CallSignal wurde installiert.","CallSignal",MessageBoxButtons.OK,MessageBoxIcon.Information);
+     MessageBox.Show(NetworkAddresses.InstallationMessage(),"CallSignal erfolgreich installiert",MessageBoxButtons.OK,MessageBoxIcon.Information);
      if(launch.Checked) Process.Start(InstallPaths.App); Close();
     }
    } catch(Exception ex) { MessageBox.Show(ex.Message,"CallSignal",MessageBoxButtons.OK,MessageBoxIcon.Error); }
