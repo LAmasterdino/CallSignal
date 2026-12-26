@@ -1,0 +1,21 @@
+param([string]$Configuration = 'Release')
+$ErrorActionPreference = 'Stop'
+$root = $PSScriptRoot
+$framework = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+if (!(Test-Path $framework)) { $framework = Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319\csc.exe' }
+if (!(Test-Path $framework)) { throw '.NET Framework 4.x mit C#-Compiler wird benötigt.' }
+$out = Join-Path $root "artifacts\$Configuration"
+New-Item -ItemType Directory -Path $out -Force | Out-Null
+$icon = Join-Path $root 'CallSignal.ico'
+$app = Join-Path $out 'CallSignal.exe'
+$remove = Join-Path $out 'CallSignal-Deinstallieren.exe'
+$setup = Join-Path $out 'CallSignal-Setup.exe'
+function Invoke-CallSignalCompiler([string[]]$CompilerArguments) {
+    & $framework @CompilerArguments
+    if ($LASTEXITCODE -ne 0) { throw "C#-Compiler fehlgeschlagen ($LASTEXITCODE)." }
+}
+$common = @('/nologo','/target:winexe','/optimize+',"/win32icon:$icon",'/reference:System.Windows.Forms.dll','/reference:System.Drawing.dll')
+Invoke-CallSignalCompiler ($common + @("/out:$app",(Join-Path $root 'CallSignal.cs'),(Join-Path $root 'WebPages.cs')))
+Invoke-CallSignalCompiler ($common + @('/define:UNINSTALLER',"/out:$remove",(Join-Path $root 'Installer.cs')))
+Invoke-CallSignalCompiler ($common + @("/resource:$app,CallSignalPayload","/resource:$remove,UninstallPayload","/out:$setup",(Join-Path $root 'Installer.cs')))
+Write-Host "Erstellt in $out"
