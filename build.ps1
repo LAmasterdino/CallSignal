@@ -17,9 +17,9 @@ function Invoke-CallSignalCompiler([string[]]$CompilerArguments) {
     if ($LASTEXITCODE -ne 0) { throw "C#-Compiler fehlgeschlagen ($LASTEXITCODE)." }
 }
 $common = @('/nologo','/target:winexe','/optimize+',"/win32icon:$icon",'/reference:System.Windows.Forms.dll','/reference:System.Drawing.dll')
-Invoke-CallSignalCompiler ($common + @("/out:$app",(Join-Path $root 'CallSignal.cs'),(Join-Path $root 'WebPages.cs'),(Join-Path $root 'SignalPreferences.cs'),(Join-Path $root 'NetworkAddresses.cs'),$version))
-Invoke-CallSignalCompiler ($common + @('/define:UNINSTALLER',"/out:$remove",(Join-Path $root 'Installer.cs'),(Join-Path $root 'NetworkAddresses.cs'),$version))
-Invoke-CallSignalCompiler ($common + @("/resource:$app,CallSignalPayload","/resource:$remove,UninstallPayload","/out:$offline",(Join-Path $root 'Installer.cs'),(Join-Path $root 'NetworkAddresses.cs'),$version))
+Invoke-CallSignalCompiler ($common + @('/reference:System.Web.Extensions.dll',"/out:$app",(Join-Path $root 'CallSignal.cs'),(Join-Path $root 'WebPages.cs'),(Join-Path $root 'SignalPreferences.cs'),(Join-Path $root 'NetworkAddresses.cs'),(Join-Path $root 'NetworkPeers.cs'),(Join-Path $root 'UpdateChecker.cs'),$version))
+Invoke-CallSignalCompiler ($common + @('/define:UNINSTALLER',"/out:$remove",(Join-Path $root 'Installer.cs'),(Join-Path $root 'NetworkAddresses.cs'),(Join-Path $root 'FirewallRules.cs'),$version))
+Invoke-CallSignalCompiler ($common + @("/resource:$app,CallSignalPayload","/resource:$remove,UninstallPayload","/out:$offline",(Join-Path $root 'Installer.cs'),(Join-Path $root 'NetworkAddresses.cs'),(Join-Path $root 'FirewallRules.cs'),$version))
 Invoke-CallSignalCompiler ($common + @('/reference:System.Web.Extensions.dll',"/out:$setup",(Join-Path $root 'OnlineSetup.cs'),$version))
 $hash = (Get-FileHash -Algorithm SHA256 $offline).Hash
 [IO.File]::WriteAllText("$offline.sha256", "$hash  CallSignal-Setup-Offline.exe`r`n", [Text.Encoding]::ASCII)

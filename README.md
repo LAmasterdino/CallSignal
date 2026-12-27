@@ -1,6 +1,6 @@
 # CallSignal
 
-Aktuelle Version **1.4.0**.
+Aktuelle Version **1.5.0**.
 
 CallSignal zeigt auf einem Windows-PC ein blinkendes Warndreieck mit einem
 eingegebenen Grund an und spielt einen Signalton ab. Die mobile Weboberfläche
@@ -16,6 +16,7 @@ erlaubt das Auslösen aus dem lokalen Netzwerk.
    und die Adresse für diesen PC an.
    Mit „Aktualisieren“ prüft das Setup die installierte Version und lädt bei Bedarf
    das neueste Release. Einstellungen und Verknüpfungen bleiben erhalten.
+   Beim Aktualisieren kann die Firewall für den Netzwerkzugriff repariert werden.
 3. CallSignal starten und `http://localhost/` öffnen.
    Beim Start zeigt ein kleines Fenster den Fortschritt an.
 4. Vom Handy im gleichen Netzwerk `http://IP-DES-PC/` öffnen und im Menü
@@ -45,6 +46,20 @@ der Browseradresse und gegebenenfalls in der Firewall-Regel stehen.
 Der Installer kann eine Desktop-Verknüpfung und einen Start bei der
 Windows-Anmeldung einrichten. Die optionale Firewall-Regel erlaubt TCP 80
 für das lokale Subnetz im privaten Netzwerkprofil und benötigt Administratorrechte.
+Für die Suche nach Installationen wird zusätzlich UDP 47831 freigegeben.
+Über das Menü neben der Windows-Uhr lässt sich „Netzwerkzugriff reparieren“ wählen.
+Windows muss das vertrauenswürdige Netzwerk als „Privat“ einstufen. Öffentliche
+Netzwerke werden nicht freigegeben. Bei verwalteten PCs können Richtlinien die
+Regeln verhindern. Handy und PC müssen sich im selben erreichbaren Netzwerk befinden.
+
+Die Startseite sucht im lokalen Subnetz nach CallSignal-Installationen. Dort
+lassen sich Namen ändern und Signale an eine ausgewählte Installation senden.
+Die Suche benötigt UDP-Broadcasts. Gast-WLANs können Geräte voneinander trennen.
+Jede Installation muss für die Suche und den Zugriff freigegeben sein.
+
+Beim Start prüft CallSignal auf GitHub, ob eine neuere Version verfügbar ist.
+Ein verfügbares Update wird im Menü neben der Uhr angezeigt. Die Installation
+startet nach Bestätigung und prüft die SHA-256-Prüfsumme des Downloads.
 Die Weboberfläche hat keine Anmeldung. Sie sollte nur in einem vertrauenswürdigen
 lokalen Netzwerk erreichbar sein und nicht ins Internet freigegeben werden.
 
@@ -90,6 +105,9 @@ Entwürfe und Vorabversionen werden von GitHub bei `latest` nicht ausgewählt.
 - `WebPages.cs` enthält die mobilen Webseiten.
 - `Installer.cs` enthält Installation und Deinstallation.
 - `OnlineSetup.cs` lädt und prüft den aktuellen Offline-Installer.
+- `FirewallRules.cs` richtet die Regeln für TCP und UDP ein.
+- `NetworkPeers.cs` findet Installationen im lokalen Netzwerk.
+- `UpdateChecker.cs` prüft auf neue Releases und lädt bestätigte Updates.
 - `NetworkAddresses.cs` ermittelt die lokalen IPv4-Adressen für die Installationsanzeige.
 - `SignalPreferences.cs` prüft und speichert die Einstellungen.
 - `VersionInfo.cs` enthält die Versionsnummer für Programm und Installer.

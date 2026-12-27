@@ -67,11 +67,7 @@ namespace CallSignalSetup {
    }
   }
   public static bool Firewall(bool add) {
-   string sid=WindowsIdentity.GetCurrent().User.Value;
-   string rule="CallSignal Desktop "+sid;
-   var start=new ProcessStartInfo("netsh.exe","advfirewall firewall "+(add?"add rule name=\""+rule+"\" dir=in action=allow protocol=TCP localport=80 profile=private remoteip=localsubnet":"delete rule name=\""+rule+"\""));
-   start.UseShellExecute=true; start.Verb="runas";
-   try { using(var p=Process.Start(start)) { p.WaitForExit(); return p.ExitCode==0; } } catch { return false; }
+   return FirewallRules.Run(add,80);
   }
   public static void Install(bool desktop,bool startup,bool firewall) {
    if(Directory.Exists(InstallPaths.Root) && !InstallPaths.Installed && Directory.GetFileSystemEntries(InstallPaths.Root).Length>0) throw new IOException("Der Zielordner enthält fremde Dateien. Die Installation wurde abgebrochen.");
@@ -110,7 +106,7 @@ namespace CallSignalSetup {
    }
    try { Registry.CurrentUser.DeleteSubKeyTree(InstallPaths.RegistryKey,false); } catch(UnauthorizedAccessException) { }
    if(settings && Directory.Exists(InstallPaths.Data)) {
-    foreach(string name in new[]{"positions.txt","preferences.txt","autostart-disabled.txt"}) { string file=Path.Combine(InstallPaths.Data,name); if(File.Exists(file)) File.Delete(file); }
+    foreach(string name in new[]{"positions.txt","preferences.txt","autostart-disabled.txt","name.txt"}) { string file=Path.Combine(InstallPaths.Data,name); if(File.Exists(file)) File.Delete(file); }
     if(Directory.GetFileSystemEntries(InstallPaths.Data).Length==0) Directory.Delete(InstallPaths.Data);
    }
    foreach(string file in new[]{InstallPaths.App,InstallPaths.Uninstaller,InstallPaths.Marker}) if(File.Exists(file)) File.Delete(file);
@@ -132,7 +128,7 @@ namespace CallSignalSetup {
    } else {
     AddCheck(desktop,"Desktop-Verknüpfung erstellen",108,true);
     AddCheck(startup,"Bei Windows-Anmeldung automatisch starten",140,true);
-    AddCheck(firewall,"Handy-Zugriff im privaten Netzwerk erlauben",172,false);
+    AddCheck(firewall,"Netzwerkzugriff im privaten Netzwerk erlauben",172,true);
     AddCheck(launch,"CallSignal nach der Installation starten",204,true);
     var location=new Label{Text="Installationsordner\n"+InstallPaths.Root,Location=new Point(26,242),Size=new Size(450,54),ForeColor=Color.DimGray}; Controls.Add(location);
    }
@@ -164,14 +160,15 @@ namespace CallSignalSetup {
   }
  }
  class UpdateForm : Form {
-  readonly Button action=new Button(),cancel=new Button();
+  readonly Button action=new Button(),cancel=new Button(); readonly CheckBox firewall=new CheckBox();
   public UpdateForm() {
-   Text="CallSignal aktualisieren"; ClientSize=new Size(465,185); StartPosition=FormStartPosition.CenterScreen;
+   Text="CallSignal aktualisieren"; ClientSize=new Size(465,225); StartPosition=FormStartPosition.CenterScreen;
    FormBorderStyle=FormBorderStyle.FixedDialog; MaximizeBox=false; MinimizeBox=false; BackColor=Color.White; Font=new Font("Segoe UI",10);
    Controls.Add(new Label{Text="CallSignal aktualisieren",Font=new Font("Segoe UI",19,FontStyle.Bold),Location=new Point(22,16),AutoSize=true});
    Controls.Add(new Label{Text="Programmdateien werden ersetzt. Einstellungen, Verknüpfungen und Firewall-Regeln bleiben erhalten.",Location=new Point(24,62),Size=new Size(414,52)});
-   action.Text="Aktualisieren"; action.SetBounds(230,133,125,34); Controls.Add(action);
-   cancel.Text="Abbrechen"; cancel.SetBounds(362,133,90,34); cancel.DialogResult=DialogResult.Cancel; Controls.Add(cancel); CancelButton=cancel; AcceptButton=action;
+   firewall.Text="Firewall für privaten Netzwerkzugriff reparieren"; firewall.Checked=true; firewall.SetBounds(24,118,420,28); Controls.Add(firewall);
+   action.Text="Aktualisieren"; action.SetBounds(230,173,125,34); Controls.Add(action);
+   cancel.Text="Abbrechen"; cancel.SetBounds(362,173,90,34); cancel.DialogResult=DialogResult.Cancel; Controls.Add(cancel); CancelButton=cancel; AcceptButton=action;
    action.Click+=delegate {
     try {
      if(!InstallPaths.Installed) { MessageBox.Show("Keine zugehörige CallSignal-Installation gefunden.","CallSignal"); return; }
@@ -179,6 +176,10 @@ namespace CallSignalSetup {
      foreach(var p in Process.GetProcessesByName("CallSignal")) { try { if(InstallPaths.Same(p.MainModule.FileName,InstallPaths.App)) restart=true; } catch {} finally { p.Dispose(); } }
      if(!Operations.CloseApps(false)) return;
      Operations.Update();
+     if(firewall.Checked) {
+      if(Operations.Firewall(true)) File.WriteAllText(InstallPaths.FirewallMarker,"enabled");
+      else MessageBox.Show("Die Firewall konnte nicht eingerichtet werden. Bitte die Administratorabfrage prüfen.","CallSignal",MessageBoxButtons.OK,MessageBoxIcon.Warning);
+     }
      MessageBox.Show("CallSignal wurde erfolgreich auf Version "+CallSignalBuild.Version+" aktualisiert.","CallSignal",MessageBoxButtons.OK,MessageBoxIcon.Information);
      if(restart) Process.Start(InstallPaths.App); Close();
     } catch(Exception ex) { MessageBox.Show(ex.Message,"CallSignal",MessageBoxButtons.OK,MessageBoxIcon.Error); }
@@ -196,6 +197,17 @@ namespace CallSignalSetup {
    } catch { }
   }
   [STAThread] static int Main(string[] args) {
+   if(args.Length==4 && args[0]=="--firewall-elevated") {
+    int port; if(!Int32.TryParse(args[2],out port) || (args[3]!="add" && args[3]!="remove")) return 1;
+    try { return FirewallRules.Elevated(args[1],port,args[3]=="add"); } catch { return 1; }
+   }
+   if(args.Length==2 && args[0]=="--repair-firewall") {
+    Application.EnableVisualStyles(); int port;
+    bool ok=Int32.TryParse(args[1],out port) && FirewallRules.Run(true,port);
+    if(ok && InstallPaths.Installed) { try { File.WriteAllText(InstallPaths.FirewallMarker,"enabled"); } catch(IOException) {} }
+    MessageBox.Show(ok?"Die Firewall-Regeln wurden eingerichtet. Das Netzwerk muss als privat eingestuft sein.":"Die Firewall-Regeln konnten nicht eingerichtet werden. Bitte Administratorrechte und Windows-Richtlinien prüfen.","CallSignal",MessageBoxButtons.OK,ok?MessageBoxIcon.Information:MessageBoxIcon.Warning);
+    return ok?0:1;
+   }
    if(args.Length>0 && args[0]=="--verify") {
 #if UNINSTALLER
     return 0;

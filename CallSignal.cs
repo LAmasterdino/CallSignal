@@ -59,6 +59,7 @@ namespace CallSignal {
   readonly Icon trayIcon;
   readonly int port;
   TcpListener listener;
+  NetworkPeers network;
   volatile bool stopping;
   volatile bool active;
   bool bright;
@@ -87,6 +88,25 @@ namespace CallSignal {
    };
    menu.Items.Add("Signal testen",null,delegate { ActivateSignal(); });
    menu.Items.Add("Ton testen",null,delegate { PlayAlarm(true); });
+   var updateItem=new ToolStripMenuItem("Nach Updates suchen"); menu.Items.Add(updateItem);
+   string available=null;
+   updateItem.Click+=delegate {
+    if(available==null) { CheckUpdates(delegate(string tag) { available=tag; updateItem.Text=tag==null?"Nach Updates suchen":"Update "+tag+" installieren"; if(tag==null) MessageBox.Show("Keine neuere Version gefunden oder GitHub ist nicht erreichbar.","CallSignal"); }); return; }
+    if(MessageBox.Show("Version "+available+" herunterladen und installieren?","CallSignal Update",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes) return;
+    string tagToInstall=available;
+    ThreadPool.QueueUserWorkItem(delegate {
+     try {
+      string file=UpdateChecker.Download(tagToInstall);
+      Post(delegate { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(file,"--update"){UseShellExecute=true}); });
+     } catch(Exception ex) { Post(delegate { MessageBox.Show("Update fehlgeschlagen.\n"+ex.Message,"CallSignal"); }); }
+    });
+   };
+   menu.Items.Add("Weboberfläche öffnen",null,delegate { System.Diagnostics.Process.Start("http://localhost:"+port+"/"); });
+   menu.Items.Add("Netzwerkzugriff reparieren",null,delegate {
+    string helper=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","CallSignal","Deinstallieren.exe");
+    if(File.Exists(helper)) System.Diagnostics.Process.Start(helper,"--repair-firewall "+port);
+    else MessageBox.Show("Bitte CallSignal mit dem aktuellen Installer installieren.","CallSignal");
+   });
    menu.Items.Add("Signal schließen",null,delegate { Dismiss(); });
    menu.Items.Add("Positionen zurücksetzen",null,delegate { positions.Clear(); destinations.Clear(); SavePositions(); MakeBeacons(); });
    menu.Items.Add(new ToolStripSeparator());
@@ -103,13 +123,24 @@ namespace CallSignal {
    progress(85,"Netzwerkdienst wird gestartet …");
    try {
     listener=new TcpListener(IPAddress.Any,port); listener.Start(64);
+    network=new NetworkPeers(port);
     var thread=new Thread(Listen); thread.IsBackground=true; thread.Start();
     tray.ShowBalloonTip(2500,"CallSignal bereit","Aufruf über http://IP:"+port+"/call (Port 80 kann entfallen).",ToolTipIcon.Info);
+    CheckUpdates(delegate(string tag) {
+     available=tag;
+     if(tag!=null) { updateItem.Text="Update "+tag+" installieren"; tray.ShowBalloonTip(7000,"CallSignal Update verfügbar","Über das Menü neben der Uhr installieren.",ToolTipIcon.Info); }
+    });
    } catch(Exception ex) {
     MessageBox.Show("Der HTTP-Port "+port+" konnte nicht geöffnet werden. Prüfen Sie, ob er bereits belegt ist.\n\n"+ex.Message,"CallSignal",MessageBoxButtons.OK,MessageBoxIcon.Error);
    }
   }
   void DisplayChanged(object sender,EventArgs e) { Post(delegate { MakeBeacons(); }); }
+  void CheckUpdates(Action<string> completed) {
+   ThreadPool.QueueUserWorkItem(delegate {
+    string tag=null; try { tag=UpdateChecker.Check(); } catch(Exception) {}
+    Post(delegate { completed(tag); });
+   });
+  }
   void Post(MethodInvoker action) { try { if(!stopping && dispatcher.IsHandleCreated) dispatcher.BeginInvoke(action); } catch(InvalidOperationException) {} }
   void Listen() {
    while(!stopping) {
@@ -133,8 +164,12 @@ namespace CallSignal {
     if(state==4 && parts.Length>=3) {
      string[] target=parts[1].Split(new char[]{'?'},2); string path=target[0];
      string page=parts[0]=="GET"?WebPages.Render(path,monitorCount,active,port,preferences):null;
-     if(page!=null) { body=page; status="200 OK"; type="text/html"; }
-     else if((parts[0]=="GET" || parts[0]=="POST") && path=="/call" || parts[0]=="POST" && (path=="/settings" || path=="/settings/test-tone")) {
+     var remote=((IPEndPoint)client.Client.RemoteEndPoint).Address;
+     bool local=NetworkPeers.LocalSubnet(remote);
+     bool trustedHeader=Array.Exists(lines,delegate(string line) { return line.Equals("X-CallSignal-Request: 1",StringComparison.OrdinalIgnoreCase); });
+     if(parts[0]=="GET" && path=="/peers" && local && network!=null) { body=network.ListJson(); status="200 OK"; type="application/json"; }
+     else if(page!=null) { body=page; status="200 OK"; type="text/html"; }
+     else if((parts[0]=="GET" || parts[0]=="POST") && path=="/call" || parts[0]=="POST" && (path=="/settings" || path=="/settings/test-tone" || (local && trustedHeader && network!=null && (path=="/peers/action" || path=="/instance/name")))) {
       string form=target.Length>1?target[1]:""; bool valid=true;
       if(parts[0]=="POST") {
        int length=0;
@@ -151,10 +186,16 @@ namespace CallSignal {
        try {
         var values=ReadForm(form);
         if(path=="/call") {
-         string reason; values.TryGetValue("reason",out reason); reason=CleanReason(reason);
-         string priority; values.TryGetValue("priority",out priority); int level=1;
-         if(priority!=null && (!Int32.TryParse(priority,out level) || level<1 || level>4)) throw new ArgumentException();
-         Post(delegate { ActivateSignal(reason,level); });
+         Trigger(values);
+        } else if(path=="/instance/name") {
+         string name; values.TryGetValue("name",out name); network.Rename(name);
+        } else if(path=="/peers/action") {
+         string id,action; values.TryGetValue("id",out id); values.TryGetValue("action",out action);
+         if(action!="rename" && action!="call") throw new ArgumentException();
+         if(id=="local") {
+          if(action=="rename") { string name; values.TryGetValue("name",out name); network.Rename(name); }
+          else Trigger(values);
+         } else network.SendTo(id,action,values);
         } else {
          var updated=SignalPreferences.Parse(values);
          dispatcher.Invoke((MethodInvoker)delegate {
@@ -182,6 +223,12 @@ namespace CallSignal {
     values[key]=pair.Length>1?Uri.UnescapeDataString(pair[1].Replace('+',' ')):"";
    }
    return values;
+  }
+  void Trigger(Dictionary<string,string> values) {
+   string reason; values.TryGetValue("reason",out reason); reason=CleanReason(reason);
+   string priority; values.TryGetValue("priority",out priority); int level=1;
+   if(priority!=null && (!Int32.TryParse(priority,out level) || level<1 || level>4)) throw new ArgumentException();
+   Post(delegate { ActivateSignal(reason,level); });
   }
   static string CleanReason(string value) {
    var clean=new StringBuilder();
@@ -269,7 +316,7 @@ namespace CallSignal {
   void SavePositions() { try { Directory.CreateDirectory(Path.GetDirectoryName(settings)); var lines=new List<string>(); foreach(var kv in positions) lines.Add(kv.Key+"|"+destinations[kv.Key]+"|"+kv.Value.X.ToString(System.Globalization.CultureInfo.InvariantCulture)+"|"+kv.Value.Y.ToString(System.Globalization.CultureInfo.InvariantCulture)); File.WriteAllLines(settings,lines.ToArray()); } catch(IOException) {} catch(UnauthorizedAccessException) {} }
   protected override void ExitThreadCore() {
    stopping=true; Microsoft.Win32.SystemEvents.DisplaySettingsChanged-=DisplayChanged;
-   if(listener!=null) listener.Stop(); blink.Dispose(); if(preview!=null) preview.Dispose(); alarm.Dispose(); foreach(var b in beacons) b.Dispose(); tray.Visible=false; tray.Dispose(); trayIcon.Dispose(); dispatcher.Dispose(); base.ExitThreadCore();
+   if(listener!=null) listener.Stop(); if(network!=null) network.Dispose(); blink.Dispose(); if(preview!=null) preview.Dispose(); alarm.Dispose(); foreach(var b in beacons) b.Dispose(); tray.Visible=false; tray.Dispose(); trayIcon.Dispose(); dispatcher.Dispose(); base.ExitThreadCore();
   }
  }
  static class StartupManager {

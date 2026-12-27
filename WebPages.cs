@@ -26,7 +26,26 @@ ul{padding-left:22px;color:#515965}code{background:#e8eaed;padding:2px 5px;borde
    switch(path) {
     case "/":
      title="Startseite";
-     content=@"<h1>CallSignal</h1><p>Signale für die angeschlossenen Monitore verwalten.</p>
+     content=@"<h1>CallSignal</h1><p>CallSignal-Installationen im lokalen Netzwerk verwalten.</p>
+<div class='card'><h2>Installationen</h2><p>Wähle eine Installation zum Benennen oder Auslösen.</p>
+<label for='peer'>Installation</label><select id='peer'></select>
+<button id='refresh' type='button'>Installationen suchen</button>
+<label for='peerName'>Name</label><input id='peerName' maxlength='48' style='width:100%;padding:10px;font:inherit'>
+<button id='rename' type='button'>Namen speichern</button>
+<form id='peerCall'><label for='peerReason'>Grund</label><textarea id='peerReason' maxlength='160' required></textarea>
+<label for='peerPriority'>Priorität</label><select id='peerPriority'><option value='1'>1 · Dreieck, Text und Ton</option><option value='2'>2 · Nur Dreieck</option><option value='3'>3 · Windows-Benachrichtigung</option><option value='4'>4 · Dreieck und Text ohne Ton</option></select>
+<button type='submit'>Signal an Installation senden</button></form><p id='status' role='status' aria-live='polite'></p></div>
+<script>
+const peer=document.getElementById('peer'),nameField=document.getElementById('peerName'),msg=document.getElementById('status');let entries=[];
+function selectName(){const p=entries.find(x=>x.id===peer.value);nameField.value=p?p.name:'';}
+peer.addEventListener('change',selectName);
+async function loadPeers(){try{const old=peer.value;const r=await fetch('/peers',{cache:'no-store'});if(!r.ok)throw Error();const data=await r.json();entries=data.instances;peer.replaceChildren();for(const p of entries){const o=document.createElement('option');o.value=p.id;o.textContent=p.name+(p.id==='local'?' (dieser PC)':' · '+p.id);peer.appendChild(o);}if(entries.some(x=>x.id===old))peer.value=old;selectName();msg.textContent=data.discovery?'':'Netzwerksuche nicht verfügbar. Netzwerkzugriff reparieren.';}catch(e){msg.textContent='Installationen konnten nicht geladen werden.';}}
+async function action(kind,fields){try{if(!peer.value)throw Error();const data=new URLSearchParams({id:peer.value,action:kind,...fields});const r=await fetch('/peers/action',{method:'POST',headers:{'X-CallSignal-Request':'1'},body:data});if(!r.ok)throw Error();msg.textContent=kind==='rename'?'Name gespeichert.':'Signal wurde ausgelöst.';if(kind==='rename'){const p=entries.find(x=>x.id===peer.value);if(p)p.name=fields.name;const o=peer.selectedOptions[0];if(o)o.textContent=fields.name+(peer.value==='local'?' (dieser PC)':' · '+peer.value);}}catch(e){msg.textContent='Vorgang fehlgeschlagen. Bitte Installation erneut suchen.';}}
+document.getElementById('refresh').onclick=loadPeers;
+document.getElementById('rename').onclick=()=>action('rename',{name:nameField.value});
+document.getElementById('peerCall').onsubmit=e=>{e.preventDefault();action('call',{reason:document.getElementById('peerReason').value,priority:document.getElementById('peerPriority').value});};
+loadPeers();
+</script>
 <div class='card'><h2>Signal auslösen</h2><p>Gib einen Grund ein, der am PC über dem Warndreieck angezeigt wird.</p><a class='primary' href='/signal'>Zum Signalformular</a></div>
 <div class='links'><a href='/status'><h2>Status</h2><p>Informationen zur laufenden Anwendung.</p></a><a href='/hilfe'><h2>Hilfe</h2><p>Hinweise zur Bedienung und zum Netzwerkzugriff.</p></a></div>";
      break;
